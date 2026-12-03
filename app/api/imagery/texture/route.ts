@@ -56,6 +56,12 @@ export async function GET() {
       .resize(TARGET_WIDTH, TARGET_HEIGHT, { fit: "fill" })
       .png()
       .toBuffer();
+    const baseStats = await sharp(base).stats();
+    const baseBrightness = baseStats.channels.slice(0, 3)
+      .reduce((sum, channel) => sum + channel.mean, 0) / 3;
+    if (baseBrightness < 5) {
+      throw new Error("NASA Blue Marble response appears blank or black; refusing to replace the working globe texture");
+    }
 
     let output = base;
     let satelliteOverlay = "unavailable";
@@ -70,7 +76,9 @@ export async function GET() {
 
         const stats = await sharp(overlay).stats();
         const alphaChannel = stats.channels.length === 4 ? stats.channels[3] : undefined;
-        const hasVisiblePixels = !alphaChannel || alphaChannel.max > 0;
+        const overlayBrightness = stats.channels.slice(0, 3)
+          .reduce((sum, channel) => sum + channel.mean, 0) / 3;
+        const hasVisiblePixels = (!alphaChannel || alphaChannel.max > 0) && overlayBrightness > 3;
 
         if (hasVisiblePixels) {
           output = await sharp(base)
@@ -79,7 +87,7 @@ export async function GET() {
             .toBuffer();
           satelliteOverlay = "applied";
         } else {
-          overlayReason = "NASA MODIS returned a fully transparent image for its default date";
+          overlayReason = "NASA MODIS returned an empty, transparent or near-black image for its default date";
         }
       } catch (error) {
         overlayReason = error instanceof Error ? error.message : "MODIS overlay could not be composited";

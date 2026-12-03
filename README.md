@@ -6,7 +6,7 @@ NEXUS EARTH is an interactive planetary intelligence research preview. It combin
 
 - Interactive 3D globe with orbit, zoom, atmosphere and selectable event markers.
 - NASA EONET v3 open environmental-event catalogue integration, with USGS GeoJSON earthquakes as a live secondary provider.
-- NASA GIBS MODIS Terra true-colour satellite imagery mode on the 3D globe.
+- NASA GIBS MODIS Terra true-colour satellite imagery composited over a global Blue Marble underlay, using NASA's latest-available date rather than assuming yesterday's data is complete.
 - Historical EONET event windows (30, 90 and 180 days).
 - Search and category filters for wildfires, storms, volcanoes, floods and sea/ice events.
 - Event inspection with coordinates, observation date and source-record links.

@@ -11,6 +11,8 @@ type Props = {
 
 type GlobeInstance = InstanceType<typeof import("globe.gl").default>;
 
+const asEarthEvent = (value: object): EarthEvent => value as EarthEvent;
+
 const colors: Record<string, string> = {
   wildfires: "#ff8a4c",
   severeStorms: "#a78bfa",
@@ -44,15 +46,14 @@ export default function EarthGlobe({ events, selectedId, onSelect }: Props) {
           .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg")
           .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
           .pointsData(events)
-          .pointLat((event: EarthEvent) => event.latitude)
-          .pointLng((event: EarthEvent) => event.longitude)
-          .pointAltitude((event: EarthEvent) => event.id === selectedId ? 0.16 : 0.075)
-          .pointRadius((event: EarthEvent) => event.id === selectedId ? 0.48 : 0.25)
-          .pointColor((event: EarthEvent) => event.id === selectedId ? "#fff" : (colors[event.category] ?? "#5eead4"))
-          .pointLabel((event: EarthEvent) =>
-            `${escapeHtml(event.title)}<br/>${escapeHtml(event.categoryTitle)} · ${escapeHtml(event.source)}`
+          .pointLat((value: object) => asEarthEvent(value).latitude)
+          .pointLng((value: object) => asEarthEvent(value).longitude)
+          .pointAltitude((value: object) => asEarthEvent(value).id === selectedId ? 0.16 : 0.075)
+          .pointRadius((value: object) => asEarthEvent(value).id === selectedId ? 0.48 : 0.25)
+          .pointColor((value: object) => { const event = asEarthEvent(value); return event.id === selectedId ? "#fff" : (colors[event.category] ?? "#5eead4"); })
+          .pointLabel((value: object) => { const event = asEarthEvent(value); return `${escapeHtml(event.title)}<br/>${escapeHtml(event.categoryTitle)} · ${escapeHtml(event.source)}`; }
           )
-          .onPointClick((event: EarthEvent) => callback.current(event));
+          .onPointClick((value: object) => callback.current(asEarthEvent(value)));
 
         instance.pointOfView({ lat: 15, lng: 5, altitude: 2.25 }, 0);
         instance.controls().autoRotate = true;
@@ -99,9 +100,9 @@ export default function EarthGlobe({ events, selectedId, onSelect }: Props) {
   useEffect(() => {
     if (globe.current) {
       globe.current
-        .pointAltitude((event: EarthEvent) => event.id === selectedId ? 0.16 : 0.075)
-        .pointRadius((event: EarthEvent) => event.id === selectedId ? 0.48 : 0.25)
-        .pointColor((event: EarthEvent) => event.id === selectedId ? "#fff" : (colors[event.category] ?? "#5eead4"));
+        .pointAltitude((value: object) => asEarthEvent(value).id === selectedId ? 0.16 : 0.075)
+        .pointRadius((value: object) => asEarthEvent(value).id === selectedId ? 0.48 : 0.25)
+        .pointColor((value: object) => { const event = asEarthEvent(value); return event.id === selectedId ? "#fff" : (colors[event.category] ?? "#5eead4"); });
     }
   }, [selectedId]);
 

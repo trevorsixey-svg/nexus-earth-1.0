@@ -3,6 +3,16 @@ export const NASA_GIBS_SATELLITE_LAYER = "MODIS_Terra_CorrectedReflectance_TrueC
 export const BLUE_MARBLE_TEXTURE_URL =
   "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg";
 
+export function isNoDataPixel(
+  red: number,
+  green: number,
+  blue: number,
+  alpha: number
+): boolean {
+  // GIBS may encode missing MODIS swaths as opaque black instead of alpha=0.
+  return alpha <= 16 || (red <= 12 && green <= 12 && blue <= 12);
+}
+
 export function buildNasaWmsLayerUrl(
   layer: string,
   format: "image/jpeg" | "image/png",

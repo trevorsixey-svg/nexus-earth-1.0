@@ -1,8 +1,9 @@
 import sharp from "sharp";
 import {
   buildNasaBaseTextureUrl,
+  buildNasaNoDataMaskUrl,
   buildNasaSatelliteOverlayUrl,
-  isNoDataPixel
+  isValidModisObservationPixel
 } from "@/lib/imagery";
 
 export const runtime = "nodejs";
@@ -55,50 +56,76 @@ function recentProcessedDates(): string[] {
   });
 }
 
-async function inspectOverlay(bytes: Buffer): Promise<{
+async function applyNoDataMask(
+  overlayBytes: Buffer,
+  maskBytes: Buffer
+): Promise<{
   image: Buffer;
   coverage: number;
   visibleBrightness: number;
 }> {
-  const resized = await sharp(bytes)
+  // Decode both WMS responses to the same equirectangular pixel grid.
+  const overlay = await sharp(overlayBytes)
     .resize(TARGET_WIDTH, TARGET_HEIGHT, { fit: "fill" })
-    .png()
-    .toBuffer();
-
-  // Decode to RGBA so both transparent gaps and opaque-black no-data pixels
-  // can be removed before compositing the MODIS swaths over Blue Marble.
-  const { data, info } = await sharp(resized)
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
 
+  const mask = await sharp(maskBytes)
+    .resize(TARGET_WIDTH, TARGET_HEIGHT, { fit: "fill" })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  if (overlay.info.width !== mask.info.width ||
+      overlay.info.height !== mask.info.height ||
+      mask.info.channels < 3) {
+    throw new Error("NASA MODIS imagery and no-data mask dimensions do not match");
+  }
+
+  const pixels = overlay.data;
+  const maskPixels = mask.data;
+  const maskChannels = mask.info.channels;
+
   let visiblePixels = 0;
   let brightnessTotal = 0;
 
-  for (let index = 0; index < data.length; index += 4) {
-    const red = data[index];
-    const green = data[index + 1];
-    const blue = data[index + 2];
-    const alpha = data[index + 3];
+  for (let pixel = 0; pixel < TARGET_WIDTH * TARGET_HEIGHT; pixel += 1) {
+    const overlayIndex = pixel * 4;
+    const maskIndex = pixel * maskChannels;
 
-    if (isNoDataPixel(red, green, blue, alpha)) {
-      data[index + 3] = 0;
+    const validObservation = isValidModisObservationPixel(
+      maskPixels[maskIndex],
+      maskPixels[maskIndex + 1],
+      maskPixels[maskIndex + 2]
+    );
+
+    if (!validObservation) {
+      // The official NASA mask, not an RGB brightness guess, decides which
+      // pixels are missing. Preserve real dark ocean and night-time pixels.
+      pixels[overlayIndex + 3] = 0;
       continue;
     }
 
-    visiblePixels += 1;
-    brightnessTotal += (red + green + blue) / 3;
+    if (pixels[overlayIndex + 3] > 16) {
+      visiblePixels += 1;
+      brightnessTotal += (
+        pixels[overlayIndex] +
+        pixels[overlayIndex + 1] +
+        pixels[overlayIndex + 2]
+      ) / 3;
+    }
   }
 
-  const totalPixels = info.width * info.height;
-  const image = await sharp(data, {
+  const image = await sharp(pixels, {
     raw: {
-      width: info.width,
-      height: info.height,
+      width: TARGET_WIDTH,
+      height: TARGET_HEIGHT,
       channels: 4
     }
   }).png().toBuffer();
 
+  const totalPixels = TARGET_WIDTH * TARGET_HEIGHT;
   return {
     image,
     coverage: totalPixels ? visiblePixels / totalPixels : 0,
@@ -110,15 +137,21 @@ export async function GET() {
   try {
     const overlayDates = recentProcessedDates();
     const basePromise = fetchNasaImage(buildNasaBaseTextureUrl(), "NASA Blue Marble");
-    const overlayPromises = overlayDates.map(date =>
-      fetchNasaImage(buildNasaSatelliteOverlayUrl(date), "NASA MODIS Terra " + date)
-    );
 
-    const [baseResult, ...overlayResults] = await Promise.allSettled([
-      basePromise,
-      ...overlayPromises
+    const datePromises = overlayDates.map(async date => {
+      const [overlay, mask] = await Promise.allSettled([
+        fetchNasaImage(buildNasaSatelliteOverlayUrl(date), "NASA MODIS Terra " + date),
+        fetchNasaImage(buildNasaNoDataMaskUrl(date), "NASA MODIS Terra no-data mask " + date)
+      ]);
+      return { date, overlay, mask };
+    });
+
+    const [baseResults, dateResults] = await Promise.all([
+      Promise.allSettled([basePromise]),
+      Promise.all(datePromises)
     ]);
 
+    const baseResult = baseResults[0];
     if (baseResult.status === "rejected") {
       throw new Error(
         "Base globe image unavailable: " +
@@ -143,30 +176,35 @@ export async function GET() {
     let satelliteDate = "";
     let overlayReason = "No usable MODIS Terra swath was found in the latest processed dates";
 
-    for (let index = 0; index < overlayResults.length; index += 1) {
-      const date = overlayDates[index];
-      const result = overlayResults[index];
+    for (const candidate of dateResults) {
+      if (candidate.overlay.status === "rejected") {
+        overlayReason = candidate.overlay.reason instanceof Error
+          ? candidate.overlay.reason.message
+          : "NASA MODIS Terra request failed for " + candidate.date;
+        continue;
+      }
 
-      if (result.status === "rejected") {
-        overlayReason = result.reason instanceof Error
-          ? result.reason.message
-          : "NASA MODIS Terra request failed for " + date;
+      if (candidate.mask.status === "rejected") {
+        overlayReason = candidate.mask.reason instanceof Error
+          ? candidate.mask.reason.message
+          : "NASA MODIS Terra no-data mask failed for " + candidate.date;
         continue;
       }
 
       try {
-        const inspected = await inspectOverlay(result.value);
+        const inspected = await applyNoDataMask(
+          candidate.overlay.value,
+          candidate.mask.value
+        );
 
-        // Accept partial satellite coverage; transparent/no-data gaps reveal
-        // the underlying Blue Marble base instead of rendering black stripes.
         const hasVisiblePixels =
           inspected.coverage >= 0.0005 &&
           inspected.visibleBrightness > 4;
 
         if (!hasVisiblePixels) {
           overlayReason =
-            "MODIS Terra " + date +
-            " returned insufficient visible coverage (" +
+            "MODIS Terra " + candidate.date +
+            " returned insufficient valid coverage (" +
             (inspected.coverage * 100).toFixed(3) + "% of the globe)";
           continue;
         }
@@ -176,13 +214,13 @@ export async function GET() {
           .png()
           .toBuffer();
         satelliteOverlay = "applied";
-        satelliteDate = date;
+        satelliteDate = candidate.date;
         overlayReason = "";
         break;
       } catch (error) {
         overlayReason = error instanceof Error
           ? error.message
-          : "MODIS Terra overlay could not be inspected for " + date;
+          : "MODIS Terra imagery and no-data mask could not be combined for " + candidate.date;
       }
     }
 
@@ -198,6 +236,7 @@ export async function GET() {
         "X-Satellite-Overlay-Note": overlayReason.slice(0, 240),
         "X-Base-Layer": "BlueMarble_ShadedRelief_Bathymetry",
         "X-Satellite-Layer": "MODIS_Terra_CorrectedReflectance_TrueColor",
+        "X-Satellite-Mask-Layer": "MODIS_Terra_Data_No_Data",
         "X-Texture-Width": String(TARGET_WIDTH),
         "X-Texture-Height": String(TARGET_HEIGHT)
       }

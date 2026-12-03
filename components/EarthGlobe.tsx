@@ -112,7 +112,8 @@ export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, 
         buildNasaEarthTileUrl(satelliteTileUrlTemplate, x, y, level)
       );
     } else {
-      instance.globeTileEngineUrl(null);
+      // Globe.GL accepts a falsy value to disable its tile engine; its current TypeScript declaration omits null.
+      instance.globeTileEngineUrl(null as unknown as (x: number, y: number, level: number) => string);
     }
 
     instance.globeTileEngineClearCache();

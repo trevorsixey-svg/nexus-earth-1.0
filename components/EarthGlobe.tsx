@@ -233,7 +233,7 @@ export default function EarthGlobe({
   // IMPORTANT: Globe.GL owns every child it creates inside globe-host.
   // Keep React-rendered status UI as a sibling, never as a child of that host.
   return (
-    <div className="globe-stage">
+    <div className={rendererStatus === "ready" ? "globe-stage" : "globe-stage is-fallback"}>
       <div
         className="globe-host"
         ref={host}

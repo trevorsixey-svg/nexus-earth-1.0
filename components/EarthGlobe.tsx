@@ -230,10 +230,23 @@ export default function EarthGlobe({
     }
   }, []);
 
+  // IMPORTANT: Globe.GL owns every child it creates inside globe-host.
+  // Keep React-rendered status UI as a sibling, never as a child of that host.
   return (
-    <div className="globe-host" ref={host} aria-label="Interactive three-dimensional Earth globe">
-      {rendererStatus === "initializing" && <div className="globe-renderer-message">INITIALISING 3D EARTH RENDERER…</div>}
-      {rendererStatus === "error" && <div className="globe-renderer-message globe-renderer-error">3D globe could not initialise. The browser may have blocked WebGL. Reload the page or try another browser.</div>}
+    <div className="globe-stage">
+      <div
+        className="globe-host"
+        ref={host}
+        aria-label="Interactive three-dimensional Earth globe"
+      />
+      {rendererStatus === "initializing" && (
+        <div className="globe-renderer-message">INITIALISING 3D EARTH RENDERER…</div>
+      )}
+      {rendererStatus === "error" && (
+        <div className="globe-renderer-message globe-renderer-error">
+          3D globe could not initialise. The browser may have blocked WebGL. Reload the page or try another browser.
+        </div>
+      )}
     </div>
   );
 }

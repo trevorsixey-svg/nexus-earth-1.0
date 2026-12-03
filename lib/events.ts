@@ -66,6 +66,42 @@ export function normaliseEonetEvent(raw: unknown): EarthEvent | null {
     longitude: coordinate[0],
     latitude: coordinate[1],
     source: "NASA EONET",
-    url
+    url,
+    description: typeof item.description === "string" ? item.description : undefined,
+    magnitude: typeof item.magnitudeValue === "number" ? item.magnitudeValue : undefined,
+    magnitudeUnit: typeof item.magnitudeUnit === "string" ? item.magnitudeUnit : undefined
+  };
+}
+
+
+export function normaliseUsgsFeature(raw: unknown): EarthEvent | null {
+  if (!raw || typeof raw !== "object") return null;
+  const feature = raw as Record<string, unknown>;
+  const properties = feature.properties && typeof feature.properties === "object"
+    ? feature.properties as Record<string, unknown>
+    : {};
+  const geometry = feature.geometry && typeof feature.geometry === "object"
+    ? feature.geometry as Record<string, unknown>
+    : {};
+  const coordinates = Array.isArray(geometry.coordinates) ? geometry.coordinates : [];
+  const longitude = Number(coordinates[0]);
+  const latitude = Number(coordinates[1]);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  const timestamp = Number(properties.time);
+  return {
+    id: String(feature.id ?? properties.code ?? "usgs-unknown"),
+    title: String(properties.title ?? "Earthquake event"),
+    category: "earthquakes",
+    categoryTitle: "Earthquakes",
+    status: "open",
+    date: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : "",
+    latitude,
+    longitude,
+    source: "USGS",
+    url: typeof properties.url === "string" ? properties.url : undefined,
+    description: typeof properties.place === "string" ? properties.place : undefined,
+    magnitude: typeof properties.mag === "number" ? properties.mag : undefined,
+    magnitudeUnit: "magnitude"
   };
 }

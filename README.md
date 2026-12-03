@@ -45,7 +45,13 @@ npm run build
 
 ## Deploy
 
-Recommended: connect this public GitHub repository to Vercel and deploy using the Next.js preset. Build command: `npm run build`. No API key is required for the current public NASA EONET endpoint. A free Vercel Hobby deployment is suitable for a personal, non-commercial demo subject to the provider's current terms.
+Vercel deployment is configured for this public repository. The latest preview build is checked by GitHub Actions and Vercel; open the [GitHub deployments page](https://github.com/trevorsixey-svg/nexus-earth-1.0/deployments) and choose the latest successful deployment to visit the current preview.
+
+- Framework: Next.js App Router.
+- Build command: `npm run build`.
+- Root directory: repository root.
+- External API keys: none required for the current public NASA EONET, USGS and NASA GIBS data sources.
+- The Vercel preview is a research demonstration; a stable custom production domain is not documented yet.
 
 ## Satellite imagery processing
 

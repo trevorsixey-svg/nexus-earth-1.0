@@ -4,6 +4,7 @@ import {
   buildNasaBaseTextureUrl,
   buildNasaEarthTextureUrl,
   buildNasaSatelliteOverlayUrl,
+  isNoDataPixel,
   NASA_GIBS_BASE_LAYER,
   NASA_GIBS_SATELLITE_LAYER
 } from "../lib/imagery";
@@ -31,6 +32,20 @@ describe("NASA GIBS globe texture pipeline",()=>{
     expect(url.searchParams.get("TRANSPARENT")).toBe("true");
     expect(url.searchParams.get("BBOX")).toBe("-180,-90,180,90");
     expect(url.searchParams.get("TIME")).toBe("2026-12-01");
+  });
+
+  it("treats transparent pixels as no-data",()=>{
+    expect(isNoDataPixel(80,90,100,0)).toBe(true);
+  });
+
+  it("treats opaque black MODIS gaps as no-data",()=>{
+    expect(isNoDataPixel(0,0,0,255)).toBe(true);
+    expect(isNoDataPixel(8,9,10,255)).toBe(true);
+  });
+
+  it("preserves dark but non-black satellite detail",()=>{
+    expect(isNoDataPixel(4,10,24,255)).toBe(false);
+    expect(isNoDataPixel(20,18,12,255)).toBe(false);
   });
 
   it("retains the local Blue Marble image as a final client-side fallback",()=>{

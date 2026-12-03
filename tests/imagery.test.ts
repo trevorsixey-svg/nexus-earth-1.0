@@ -1,20 +1,36 @@
 import {describe,expect,it} from "vitest";
-import {buildNasaEarthTextureUrl,NASA_GIBS_BASE_LAYER,NASA_GIBS_SATELLITE_LAYER} from "../lib/imagery";
+import {
+  buildNasaEarthTileUrl,
+  buildNasaEarthTileUrlTemplate,
+  NASA_GIBS_MAX_ZOOM,
+  NASA_GIBS_SATELLITE_LAYER,
+  NASA_GIBS_TILE_MATRIX_SET
+} from "../lib/imagery";
 
-describe("NASA GIBS Earth texture request",()=>{
-  it("uses NASA's latest available imagery date rather than a potentially incomplete current date",()=>{
-    const url=new URL(buildNasaEarthTextureUrl());
-    expect(url.searchParams.get("TIME")).toBe("default");
+describe("NASA GIBS WMTS satellite tiles",()=>{
+  it("uses the official EPSG:3857 WMTS REST tile endpoint",()=>{
+    const template=buildNasaEarthTileUrlTemplate();
+    expect(template).toContain("/wmts/epsg3857/best/");
+    expect(template).toContain(`/${NASA_GIBS_SATELLITE_LAYER}/default/default/${NASA_GIBS_TILE_MATRIX_SET}/`);
   });
-  it("composites the satellite layer over a complete global basemap",()=>{
-    const url=new URL(buildNasaEarthTextureUrl());
-    expect(url.searchParams.get("LAYERS")).toBe(`${NASA_GIBS_BASE_LAYER},${NASA_GIBS_SATELLITE_LAYER}`);
-    expect(url.searchParams.get("TRANSPARENT")).toBe("TRUE");
+
+  it("maps Globe.GL slippy coordinates to NASA's z/y/x tile path",()=>{
+    const template=buildNasaEarthTileUrlTemplate();
+    expect(buildNasaEarthTileUrl(template,3,4,2)).toBe(
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${NASA_GIBS_SATELLITE_LAYER}/default/default/${NASA_GIBS_TILE_MATRIX_SET}/2/4/3.jpg`
+    );
   });
-  it("requests a 2:1 equirectangular texture suitable for a 3D globe",()=>{
-    const url=new URL(buildNasaEarthTextureUrl());
-    expect(Number(url.searchParams.get("WIDTH"))/Number(url.searchParams.get("HEIGHT"))).toBe(2);
-    expect(url.searchParams.get("BBOX")).toBe("-180,-90,180,90");
-    expect(url.searchParams.get("FORMAT")).toBe("image/png");
+
+  it("caps zoom at the available NASA matrix level and uses parent tiles",()=>{
+    const template=buildNasaEarthTileUrlTemplate();
+    expect(NASA_GIBS_MAX_ZOOM).toBe(9);
+    expect(buildNasaEarthTileUrl(template,20,40,10)).toContain(
+      `/${NASA_GIBS_TILE_MATRIX_SET}/9/20/10.jpg`
+    );
+  });
+
+  it("uses the NASA default time dimension rather than a possibly incomplete date",()=>{
+    const template=buildNasaEarthTileUrlTemplate();
+    expect(template).toContain("/default/default/");
   });
 });

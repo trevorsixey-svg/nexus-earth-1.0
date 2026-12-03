@@ -12,8 +12,8 @@ export function buildNasaWmsRequestUrl(): string {
     STYLES: "default,default",
     SRS: "EPSG:4326",
     BBOX: "-180,-90,180,90",
-    WIDTH: "2048",
-    HEIGHT: "1024",
+    WIDTH: "1024",
+    HEIGHT: "512",
     FORMAT: "image/png",
     TRANSPARENT: "TRUE",
     TIME: "default"

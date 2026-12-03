@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EarthEvent } from "@/lib/types";
 import { buildNasaEarthTileUrl } from "@/lib/imagery";
 
@@ -27,6 +27,7 @@ const colors: Record<string, string> = {
 
 export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, satelliteTileUrlTemplate }: Props) {
   const host = useRef<HTMLDivElement>(null);
+  const [globeReady, setGlobeReady] = useState(false);
   const globe = useRef<GlobeInstance | null>(null);
   const callback = useRef(onSelect);
   callback.current = onSelect;
@@ -63,6 +64,7 @@ export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, 
         instance.controls().autoRotateSpeed = 0.22;
         instance.controls().enableDamping = true;
         globe.current = instance;
+        setGlobeReady(true);
 
         observer = new ResizeObserver(([entry]) => {
           if (entry && instance) {
@@ -91,6 +93,7 @@ export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, 
       window.removeEventListener("nexus-focus", focus);
       observer?.disconnect();
       globe.current = null;
+      setGlobeReady(false);
     };
     // The globe is mounted once; data and selection are updated by the effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,7 +105,7 @@ export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, 
 
   useEffect(() => {
     const instance = globe.current;
-    if (!instance) return;
+    if (!globeReady || !instance) return;
 
     if (imageryMode === "nasa-satellite" && satelliteTileUrlTemplate) {
       instance.globeTileEngineUrl((x, y, level) =>
@@ -113,7 +116,7 @@ export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, 
     }
 
     instance.globeTileEngineClearCache();
-  }, [imageryMode, satelliteTileUrlTemplate]);
+  }, [globeReady, imageryMode, satelliteTileUrlTemplate]);
 
   useEffect(() => {
     if (globe.current) {

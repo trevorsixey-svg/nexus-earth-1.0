@@ -4,6 +4,7 @@ import {
   buildNasaBaseTextureUrl,
   buildNasaEarthTextureUrl,
   buildNasaNoDataMaskUrl,
+  buildNasaOpaqueNoDataMaskUrl,
   buildNasaSatelliteOverlayUrl,
   isValidModisObservationPixel,
   NASA_GIBS_BASE_LAYER,
@@ -42,6 +43,14 @@ describe("NASA GIBS globe texture pipeline",()=>{
     expect(url.searchParams.get("FORMAT")).toBe("image/png");
     expect(url.searchParams.get("TRANSPARENT")).toBe("true");
     expect(url.searchParams.get("BBOX")).toBe("-180,-90,180,90");
+    expect(url.searchParams.get("TIME")).toBe("2026-12-01");
+  });
+
+  it("requests the no-data mask as opaque so valid black RGB pixels survive WMS encoding",()=>{
+    const url=new URL(buildNasaOpaqueNoDataMaskUrl("2026-12-01"));
+    expect(url.searchParams.get("LAYERS")).toBe(NASA_GIBS_NO_DATA_MASK_LAYER);
+    expect(url.searchParams.get("FORMAT")).toBe("image/png");
+    expect(url.searchParams.get("TRANSPARENT")).toBe("false");
     expect(url.searchParams.get("TIME")).toBe("2026-12-01");
   });
 

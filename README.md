@@ -6,7 +6,7 @@ NEXUS EARTH is an interactive planetary intelligence research preview. It combin
 
 - Interactive 3D globe with orbit, zoom, atmosphere and selectable event markers.
 - NASA EONET v3 open environmental-event catalogue integration, with USGS GeoJSON earthquakes as a live secondary provider.
-- NASA GIBS Blue Marble is always fetched as an opaque full-world base; MODIS Terra true-colour is fetched separately as a transparent EPSG:4326 WMS overlay and composited server-side with Sharp. The same-origin texture proxy returns the base even when MODIS is unavailable, so the globe never becomes a black sphere due to missing satellite swaths.
+- NASA GIBS Blue Marble is always fetched as an opaque full-world base. MODIS Terra true-colour is paired with its same-date `MODIS_Terra_Data_No_Data` mask; the mask is requested as an opaque PNG so NASA's documented black RGB values for valid observations remain readable. Missing swaths are converted to transparent pixels before server-side Sharp compositing, allowing the Blue Marble base to show through.
 - Historical EONET event windows (30, 90 and 180 days).
 - Search and category filters for wildfires, storms, volcanoes, floods and sea/ice events.
 - Event inspection with coordinates, observation date and source-record links.
@@ -19,6 +19,7 @@ NEXUS EARTH is an interactive planetary intelligence research preview. It combin
 
 - Next.js App Router, React and TypeScript.
 - Three-Globe / Three.js for 3D planetary visualization.
+- Sharp for server-side equirectangular image processing and no-data masking.
 - NASA EONET v3 for environmental event records.
 - Vitest and ESLint for quality checks.
 
@@ -46,10 +47,16 @@ npm run build
 
 Recommended: connect this public GitHub repository to Vercel and deploy using the Next.js preset. Build command: `npm run build`. No API key is required for the current public NASA EONET endpoint. A free Vercel Hobby deployment is suitable for a personal, non-commercial demo subject to the provider's current terms.
 
+## Satellite imagery processing
+
+The satellite texture endpoint requests a full-world Blue Marble base plus date-matched MODIS Terra corrected-reflectance true-colour and `MODIS_Terra_Data_No_Data` mask images from NASA GIBS. The no-data mask is requested with `TRANSPARENT=false` so valid black RGB pixels are not erased by WMS alpha handling. NASA's documented mask convention treats RGB `(0, 0, 0)` as valid observations; all other mask pixels are excluded. The resulting MODIS image is encoded with alpha transparency and composited over the Blue Marble base.
+
+The endpoint checks recent processed dates, keeps the first date with usable coverage, and returns diagnostic response headers for the selected date and overlay status. If no usable MODIS coverage is available, the working Blue Marble texture is returned instead of a broken or black globe. This processing is designed for visualization and is not a substitute for analysis of original scientific raster products.
+
 ## Data provenance and limitations
 
 - Environmental event records are sourced from NASA's EONET API; USGS earthquake records provide a secondary live feed.
-- Satellite mode requests daily MODIS Terra corrected-reflectance true-colour imagery from NASA GIBS WMS. It is satellite-derived daily imagery, not live video; coverage can include clouds, gaps or processing delays.
+- Satellite mode requests daily MODIS Terra corrected-reflectance true-colour imagery and the matching no-data mask from NASA GIBS WMS. Missing swaths reveal the Blue Marble base. It is satellite-derived daily imagery, not live video; coverage can include clouds or processing delays.
 - Event providers are queried concurrently with bounded timeouts and a 15-minute cache window.
 - If NASA EONET is unavailable, the app serves records explicitly marked `DEMO DATA`; they are illustrative and must not be mistaken for current observations.
 - The globe's Blue Marble texture is a public example visualization asset, not a live satellite image or real-time imagery.

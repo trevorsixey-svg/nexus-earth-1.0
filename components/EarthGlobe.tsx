@@ -81,7 +81,8 @@ export default function EarthGlobe({
           })
           .pointLabel((value: object) => {
             const event = asEarthEvent(value);
-            return \`\${escapeHtml(event.title)}<br/>\${escapeHtml(event.categoryTitle)} · \${escapeHtml(event.source)}\`;
+            return escapeHtml(event.title) + "<br/>" +
+              escapeHtml(event.categoryTitle) + " · " + escapeHtml(event.source);
           })
           .onPointClick((value: object) => callback.current(asEarthEvent(value)));
 
@@ -160,11 +161,11 @@ export default function EarthGlobe({
         let detail = "";
         try {
           const body = await response.json() as { error?: string };
-          detail = body.error ? \`: \${body.error}\` : "";
+          detail = body.error ? ": " + body.error : "";
         } catch {
           detail = "";
         }
-        throw new Error(\`Satellite texture endpoint returned HTTP \${response.status}\${detail}\`);
+        throw new Error("Satellite texture endpoint returned HTTP " + response.status + detail);
       }
 
       const contentType = response.headers.get("content-type") ?? "";
@@ -174,7 +175,7 @@ export default function EarthGlobe({
 
       const blob = await response.blob();
       if (blob.size < 10_000) {
-        throw new Error(\`Satellite texture response is too small (\${blob.size} bytes)\`);
+        throw new Error("Satellite texture response is too small (" + blob.size + " bytes)");
       }
 
       const bitmap = await createImageBitmap(blob);

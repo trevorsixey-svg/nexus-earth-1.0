@@ -8,7 +8,7 @@ export async function GET() {
   try {
     const upstream = await fetch(buildNasaWmsRequestUrl(), {
       headers: { Accept: "image/png" },
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(8500),
       next: { revalidate: 3600 }
     });
 

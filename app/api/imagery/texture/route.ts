@@ -1,5 +1,9 @@
 import sharp from "sharp";
-import { buildNasaBaseTextureUrl, buildNasaSatelliteOverlayUrl } from "@/lib/imagery";
+import {
+  buildNasaBaseTextureUrl,
+  buildNasaSatelliteOverlayUrl,
+  isNoDataPixel
+} from "@/lib/imagery";
 
 export const runtime = "nodejs";
 export const revalidate = 0;
@@ -56,14 +60,14 @@ async function inspectOverlay(bytes: Buffer): Promise<{
   coverage: number;
   visibleBrightness: number;
 }> {
-  const image = await sharp(bytes)
+  const resized = await sharp(bytes)
     .resize(TARGET_WIDTH, TARGET_HEIGHT, { fit: "fill" })
     .png()
     .toBuffer();
 
-  // MODIS global images contain large transparent areas between satellite
-  // swaths. Do not average transparent black pixels into the brightness test.
-  const { data, info } = await sharp(image)
+  // Decode to RGBA so both transparent gaps and opaque-black no-data pixels
+  // can be removed before compositing the MODIS swaths over Blue Marble.
+  const { data, info } = await sharp(resized)
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -72,14 +76,29 @@ async function inspectOverlay(bytes: Buffer): Promise<{
   let brightnessTotal = 0;
 
   for (let index = 0; index < data.length; index += 4) {
+    const red = data[index];
+    const green = data[index + 1];
+    const blue = data[index + 2];
     const alpha = data[index + 3];
-    if (alpha > 16) {
-      visiblePixels += 1;
-      brightnessTotal += (data[index] + data[index + 1] + data[index + 2]) / 3;
+
+    if (isNoDataPixel(red, green, blue, alpha)) {
+      data[index + 3] = 0;
+      continue;
     }
+
+    visiblePixels += 1;
+    brightnessTotal += (red + green + blue) / 3;
   }
 
   const totalPixels = info.width * info.height;
+  const image = await sharp(data, {
+    raw: {
+      width: info.width,
+      height: info.height,
+      channels: 4
+    }
+  }).png().toBuffer();
+
   return {
     image,
     coverage: totalPixels ? visiblePixels / totalPixels : 0,
@@ -138,8 +157,8 @@ export async function GET() {
       try {
         const inspected = await inspectOverlay(result.value);
 
-        // Accept a genuine partial satellite swath. A whole-globe mean
-        // brightness threshold incorrectly rejects sparse but valid imagery.
+        // Accept partial satellite coverage; transparent/no-data gaps reveal
+        // the underlying Blue Marble base instead of rendering black stripes.
         const hasVisiblePixels =
           inspected.coverage >= 0.0005 &&
           inspected.visibleBrightness > 4;

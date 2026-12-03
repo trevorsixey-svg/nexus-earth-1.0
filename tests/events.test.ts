@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {DEMO_EVENTS,filterEvents,normaliseEonetEvent} from "../lib/events";
+import {DEMO_EVENTS,filterEvents,normaliseEonetEvent,normaliseUsgsFeature} from "../lib/events";
 describe("NEXUS EARTH event utilities",()=>{
  it("returns all records for all categories",()=>expect(filterEvents(DEMO_EVENTS,"all")).toHaveLength(DEMO_EVENTS.length));
  it("filters by category",()=>expect(filterEvents(DEMO_EVENTS,"floods").every(e=>e.category==="floods")).toBe(true));

@@ -5,6 +5,7 @@ import type { EarthEvent } from "@/lib/types";
 import { BLUE_MARBLE_TEXTURE_URL } from "@/lib/imagery";
 
 type ImageryStatus = "base" | "loading" | "ready" | "fallback";
+type RendererStatus = "initializing" | "ready" | "error";
 
 type Props = {
   events: EarthEvent[];
@@ -37,11 +38,14 @@ export default function EarthGlobe({
   onImageryStatus
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const [globeReady, setGlobeReady] = useState(false);
   const globe = useRef<GlobeInstance | null>(null);
   const satelliteObjectUrl = useRef<string | null>(null);
   const callback = useRef(onSelect);
+  const imageryStatusCallback = useRef(onImageryStatus);
+  const [rendererStatus, setRendererStatus] = useState<RendererStatus>("initializing");
+
   callback.current = onSelect;
+  imageryStatusCallback.current = onImageryStatus;
 
   useEffect(() => {
     let instance: GlobeInstance | null = null;
@@ -52,8 +56,14 @@ export default function EarthGlobe({
       .then(({ default: Globe }) => {
         if (disposed || !host.current) return;
 
-        instance = new Globe(host.current);
+        const element = host.current;
+        const width = Math.max(320, Math.round(element.clientWidth || 900));
+        const height = Math.max(280, Math.round(element.clientHeight || 540));
+
+        instance = new Globe(element);
         instance
+          .width(width)
+          .height(height)
           .backgroundColor("rgba(0,0,0,0)")
           .showAtmosphere(true)
           .atmosphereColor("#48a8ff")
@@ -80,17 +90,23 @@ export default function EarthGlobe({
         instance.controls().autoRotateSpeed = 0.22;
         instance.controls().enableDamping = true;
         globe.current = instance;
-        setGlobeReady(true);
+        setRendererStatus("ready");
 
         observer = new ResizeObserver(([entry]) => {
           if (entry && instance) {
-            instance.width(entry.contentRect.width).height(entry.contentRect.height);
+            const nextWidth = Math.max(320, Math.round(entry.contentRect.width));
+            const nextHeight = Math.max(280, Math.round(entry.contentRect.height));
+            instance.width(nextWidth).height(nextHeight);
           }
         });
-        observer.observe(host.current);
+        observer.observe(element);
       })
       .catch((error: unknown) => {
         console.error("Globe initialisation failed", error);
+        if (!disposed) {
+          setRendererStatus("error");
+          imageryStatusCallback.current("fallback");
+        }
       });
 
     const focus = (event: Event) => {
@@ -109,7 +125,6 @@ export default function EarthGlobe({
       window.removeEventListener("nexus-focus", focus);
       observer?.disconnect();
       globe.current = null;
-      setGlobeReady(false);
     };
     // The globe is mounted once; data and selection are updated by the effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,21 +136,28 @@ export default function EarthGlobe({
 
   useEffect(() => {
     const instance = globe.current;
-    if (!globeReady || !instance) return;
+    if (!instance) return;
 
     if (imageryMode !== "nasa-satellite" || !satelliteImageUrl) {
       instance.globeImageUrl(BLUE_MARBLE_TEXTURE_URL);
-      onImageryStatus("base");
+      imageryStatusCallback.current("base");
       return;
     }
 
     let cancelled = false;
-    onImageryStatus("loading");
+    imageryStatusCallback.current("loading");
 
     const loadSatelliteTexture = async () => {
-      const response = await fetch(satelliteImageUrl, { cache: "force-cache" });
+      const response = await fetch(satelliteImageUrl, { cache: "no-store" });
       if (!response.ok) {
-        throw new Error(`Satellite texture endpoint returned HTTP ${response.status}`);
+        let detail = "";
+        try {
+          const body = await response.json() as { error?: string };
+          detail = body.error ? `: ${body.error}` : "";
+        } catch {
+          detail = "";
+        }
+        throw new Error(`Satellite texture endpoint returned HTTP ${response.status}${detail}`);
       }
 
       const contentType = response.headers.get("content-type") ?? "";
@@ -145,7 +167,7 @@ export default function EarthGlobe({
 
       const blob = await response.blob();
       if (blob.size < 10_000) {
-        throw new Error("Satellite texture response is unexpectedly small");
+        throw new Error(`Satellite texture response is too small (${blob.size} bytes)`);
       }
 
       const bitmap = await createImageBitmap(blob);
@@ -157,8 +179,6 @@ export default function EarthGlobe({
       }
 
       if (!cancelled) {
-        // Use the exact bytes already fetched and decoded. Passing the endpoint
-        // URL to Globe.GL would trigger a second independent network request.
         const objectUrl = URL.createObjectURL(blob);
         const previousObjectUrl = satelliteObjectUrl.current;
         satelliteObjectUrl.current = objectUrl;
@@ -166,7 +186,7 @@ export default function EarthGlobe({
         if (previousObjectUrl) URL.revokeObjectURL(previousObjectUrl);
 
         const overlayApplied = response.headers.get("X-Satellite-Overlay") === "applied";
-        onImageryStatus(overlayApplied ? "ready" : "fallback");
+        imageryStatusCallback.current(overlayApplied ? "ready" : "fallback");
       }
     };
 
@@ -174,21 +194,14 @@ export default function EarthGlobe({
       if (!cancelled) {
         console.error("NASA satellite texture unavailable; restoring Blue Marble", error);
         instance.globeImageUrl(BLUE_MARBLE_TEXTURE_URL);
-        onImageryStatus("fallback");
+        imageryStatusCallback.current("fallback");
       }
     });
 
     return () => {
       cancelled = true;
     };
-  }, [globeReady, imageryMode, satelliteImageUrl, onImageryStatus]);
-
-  useEffect(() => () => {
-    if (satelliteObjectUrl.current) {
-      URL.revokeObjectURL(satelliteObjectUrl.current);
-      satelliteObjectUrl.current = null;
-    }
-  }, []);
+  }, [imageryMode, satelliteImageUrl]);
 
   useEffect(() => {
     if (globe.current) {
@@ -202,7 +215,19 @@ export default function EarthGlobe({
     }
   }, [selectedId]);
 
-  return <div className="globe-host" ref={host} aria-label="Interactive three-dimensional Earth globe" />;
+  useEffect(() => () => {
+    if (satelliteObjectUrl.current) {
+      URL.revokeObjectURL(satelliteObjectUrl.current);
+      satelliteObjectUrl.current = null;
+    }
+  }, []);
+
+  return (
+    <div className="globe-host" ref={host} aria-label="Interactive three-dimensional Earth globe">
+      {rendererStatus === "initializing" && <div className="globe-renderer-message">INITIALISING 3D EARTH RENDERER…</div>}
+      {rendererStatus === "error" && <div className="globe-renderer-message globe-renderer-error">3D globe could not initialise. The browser may have blocked WebGL. Reload the page or try another browser.</div>}
+    </div>
+  );
 }
 
 function escapeHtml(value: string): string {

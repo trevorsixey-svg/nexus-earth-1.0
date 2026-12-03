@@ -3,9 +3,11 @@ import {
   BLUE_MARBLE_TEXTURE_URL,
   buildNasaBaseTextureUrl,
   buildNasaEarthTextureUrl,
+  buildNasaNoDataMaskUrl,
   buildNasaSatelliteOverlayUrl,
-  isNoDataPixel,
+  isValidModisObservationPixel,
   NASA_GIBS_BASE_LAYER,
+  NASA_GIBS_NO_DATA_MASK_LAYER,
   NASA_GIBS_SATELLITE_LAYER
 } from "../lib/imagery";
 
@@ -34,18 +36,22 @@ describe("NASA GIBS globe texture pipeline",()=>{
     expect(url.searchParams.get("TIME")).toBe("2026-12-01");
   });
 
-  it("treats transparent pixels as no-data",()=>{
-    expect(isNoDataPixel(80,90,100,0)).toBe(true);
+  it("requests NASA's date-matched MODIS no-data mask",()=>{
+    const url=new URL(buildNasaNoDataMaskUrl("2026-12-01"));
+    expect(url.searchParams.get("LAYERS")).toBe(NASA_GIBS_NO_DATA_MASK_LAYER);
+    expect(url.searchParams.get("FORMAT")).toBe("image/png");
+    expect(url.searchParams.get("TRANSPARENT")).toBe("true");
+    expect(url.searchParams.get("BBOX")).toBe("-180,-90,180,90");
+    expect(url.searchParams.get("TIME")).toBe("2026-12-01");
   });
 
-  it("treats opaque black MODIS gaps as no-data",()=>{
-    expect(isNoDataPixel(0,0,0,255)).toBe(true);
-    expect(isNoDataPixel(8,9,10,255)).toBe(true);
+  it("recognises black pixels in NASA's no-data mask as valid observations",()=>{
+    expect(isValidModisObservationPixel(0,0,0)).toBe(true);
   });
 
-  it("preserves dark but non-black satellite detail",()=>{
-    expect(isNoDataPixel(4,10,24,255)).toBe(false);
-    expect(isNoDataPixel(20,18,12,255)).toBe(false);
+  it("recognises non-black mask pixels as missing MODIS observations",()=>{
+    expect(isValidModisObservationPixel(1,0,0)).toBe(false);
+    expect(isValidModisObservationPixel(255,255,255)).toBe(false);
   });
 
   it("retains the local Blue Marble image as a final client-side fallback",()=>{

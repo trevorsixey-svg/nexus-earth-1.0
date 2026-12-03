@@ -73,7 +73,9 @@ async function applyNoDataMask(
 
   const mask = await sharp(maskBytes)
     .resize(TARGET_WIDTH, TARGET_HEIGHT, { fit: "fill" })
-    .removeAlpha()
+    // Keep the WMS alpha channel: with TRANSPARENT=true, NASA encodes
+    // missing-data areas as transparent pixels in the no-data mask.
+    .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
 
@@ -94,7 +96,8 @@ async function applyNoDataMask(
     const overlayIndex = pixel * 4;
     const maskIndex = pixel * maskChannels;
 
-    const validObservation = isValidModisObservationPixel(
+    const maskAlpha = maskPixels[maskIndex + 3];
+    const validObservation = maskAlpha > 16 && isValidModisObservationPixel(
       maskPixels[maskIndex],
       maskPixels[maskIndex + 1],
       maskPixels[maskIndex + 2]

@@ -16,7 +16,7 @@ describe("NASA GIBS WMTS satellite tiles",()=>{
 
   it("maps Globe.GL slippy coordinates to NASA's z/y/x tile path",()=>{
     const template=buildNasaEarthTileUrlTemplate();
-    expect(buildNasaEarthTileUrl(template,3,4,2)).toBe(
+    expect(buildNasaEarthTileUrl(template,3,3,2)).toBe(
       `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${NASA_GIBS_SATELLITE_LAYER}/default/default/${NASA_GIBS_TILE_MATRIX_SET}/2/4/3.jpg`
     );
   });

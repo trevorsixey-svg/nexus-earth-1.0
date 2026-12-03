@@ -13,7 +13,7 @@ type Props = {
   onSelect: (event: EarthEvent) => void;
   imageryMode: "blue-marble" | "nasa-satellite";
   satelliteImageUrl: string | null;
-  onImageryStatus: (status: ImageryStatus) => void;
+  onImageryStatus: (status: ImageryStatus, detail?: string) => void;
 };
 
 type GlobeInstance = InstanceType<typeof import("globe.gl").default>;
@@ -194,7 +194,14 @@ export default function EarthGlobe({
         if (previousObjectUrl) URL.revokeObjectURL(previousObjectUrl);
 
         const overlayApplied = response.headers.get("X-Satellite-Overlay") === "applied";
-        imageryStatusCallback.current(overlayApplied ? "ready" : "fallback");
+        const overlayDate = response.headers.get("X-Satellite-Overlay-Date");
+        const overlayNote = response.headers.get("X-Satellite-Overlay-Note");
+        imageryStatusCallback.current(
+          overlayApplied ? "ready" : "fallback",
+          overlayApplied
+            ? (overlayDate ? "MODIS Terra · " + overlayDate : undefined)
+            : (overlayNote || "No usable MODIS Terra swath was found")
+        );
       }
     };
 
@@ -202,7 +209,7 @@ export default function EarthGlobe({
       if (!cancelled) {
         console.error("NASA satellite texture unavailable; restoring Blue Marble", error);
         instance.globeImageUrl(BLUE_MARBLE_TEXTURE_URL);
-        imageryStatusCallback.current("fallback");
+        imageryStatusCallback.current("fallback", error instanceof Error ? error.message : "NASA satellite imagery failed");
       }
     });
 

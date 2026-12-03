@@ -39,6 +39,7 @@ export default function EarthGlobe({
   const host = useRef<HTMLDivElement>(null);
   const [globeReady, setGlobeReady] = useState(false);
   const globe = useRef<GlobeInstance | null>(null);
+  const satelliteObjectUrl = useRef<string | null>(null);
   const callback = useRef(onSelect);
   callback.current = onSelect;
 
@@ -148,13 +149,24 @@ export default function EarthGlobe({
       }
 
       const bitmap = await createImageBitmap(blob);
+      const validTexture = bitmap.width >= 512 && bitmap.height >= 256 &&
+        Math.abs(bitmap.width / bitmap.height - 2) < 0.02;
       bitmap.close();
+      if (!validTexture) {
+        throw new Error("NASA texture is not a valid 2:1 equirectangular Earth image");
+      }
 
       if (!cancelled) {
-        // Same-origin image URL avoids browser cross-origin texture-loading failures.
-        // The Blue Marble texture remains active until this image has been validated.
-        instance.globeImageUrl(satelliteImageUrl);
-        onImageryStatus("ready");
+        // Use the exact bytes already fetched and decoded. Passing the endpoint
+        // URL to Globe.GL would trigger a second independent network request.
+        const objectUrl = URL.createObjectURL(blob);
+        const previousObjectUrl = satelliteObjectUrl.current;
+        satelliteObjectUrl.current = objectUrl;
+        instance.globeImageUrl(objectUrl);
+        if (previousObjectUrl) URL.revokeObjectURL(previousObjectUrl);
+
+        const overlayApplied = response.headers.get("X-Satellite-Overlay") === "applied";
+        onImageryStatus(overlayApplied ? "ready" : "fallback");
       }
     };
 
@@ -170,6 +182,13 @@ export default function EarthGlobe({
       cancelled = true;
     };
   }, [globeReady, imageryMode, satelliteImageUrl, onImageryStatus]);
+
+  useEffect(() => () => {
+    if (satelliteObjectUrl.current) {
+      URL.revokeObjectURL(satelliteObjectUrl.current);
+      satelliteObjectUrl.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     if (globe.current) {

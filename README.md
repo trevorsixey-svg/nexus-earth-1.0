@@ -5,11 +5,13 @@ NEXUS EARTH is an interactive planetary intelligence research preview. It combin
 ## Capabilities
 
 - Interactive 3D globe with orbit, zoom, atmosphere and selectable event markers.
-- NASA EONET v3 open environmental-event catalogue integration.
+- NASA EONET v3 open environmental-event catalogue integration, with USGS GeoJSON earthquakes as a live secondary provider.
+- NASA GIBS MODIS Terra true-colour satellite imagery mode on the 3D globe.
+- Historical EONET event windows (30, 90 and 180 days).
 - Search and category filters for wildfires, storms, volcanoes, floods and sea/ice events.
 - Event inspection with coordinates, observation date and source-record links.
 - Server-side caching and a bounded request timeout.
-- Clearly labelled illustrative fallback records when NASA is unavailable.
+- Clearly labelled illustrative fallback records only when both live event providers are unavailable.
 - Responsive dark enterprise interface.
 - TypeScript strict mode, Vitest tests and GitHub Actions quality pipeline.
 
@@ -46,8 +48,9 @@ Recommended: connect this public GitHub repository to Vercel and deploy using th
 
 ## Data provenance and limitations
 
-- Live event records are sourced from NASA's EONET API.
-- Server-side requests use a 7-second timeout and 15-minute cache window.
+- Environmental event records are sourced from NASA's EONET API; USGS earthquake records provide a secondary live feed.
+- Satellite mode requests daily MODIS Terra corrected-reflectance true-colour imagery from NASA GIBS WMS. It is satellite-derived daily imagery, not live video; coverage can include clouds, gaps or processing delays.
+- Event providers are queried concurrently with bounded timeouts and a 15-minute cache window.
 - If NASA EONET is unavailable, the app serves records explicitly marked `DEMO DATA`; they are illustrative and must not be mistaken for current observations.
 - The globe's Blue Marble texture is a public example visualization asset, not a live satellite image or real-time imagery.
 - This project is a research and exploration interface, not an emergency alert, disaster prediction or operational response system.
@@ -57,6 +60,8 @@ Recommended: connect this public GitHub repository to Vercel and deploy using th
 - [x] Interactive 3D globe and event inspection.
 - [x] NASA EONET integration with clearly labelled fallback.
 - [x] Search, category filters and data provenance.
+- [x] Add NASA GIBS daily true-colour satellite imagery.
+- [x] Add USGS earthquake fallback and historical event windows.
 - [ ] Add additional open geospatial datasets with provider-specific attribution.
 - [ ] Add temporal playback and event-density clustering.
 - [ ] Add appropriately licensed satellite and terrain basemaps.

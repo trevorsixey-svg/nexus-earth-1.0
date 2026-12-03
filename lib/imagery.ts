@@ -16,7 +16,6 @@ export function buildNasaWmsRequestUrl(): string {
     HEIGHT: "512",
     FORMAT: "image/png",
     TRANSPARENT: "TRUE",
-    TIME: "default"
   });
   return `https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?${params.toString()}`;
 }

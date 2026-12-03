@@ -2,14 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { EarthEvent } from "@/lib/types";
-import { buildNasaEarthTileUrl } from "@/lib/imagery";
+import { BLUE_MARBLE_TEXTURE_URL } from "@/lib/imagery";
+
+type ImageryStatus = "base" | "loading" | "ready" | "fallback";
 
 type Props = {
   events: EarthEvent[];
   selectedId: string | null;
   onSelect: (event: EarthEvent) => void;
   imageryMode: "blue-marble" | "nasa-satellite";
-  satelliteTileUrlTemplate: string | null;
+  satelliteImageUrl: string | null;
+  onImageryStatus: (status: ImageryStatus) => void;
 };
 
 type GlobeInstance = InstanceType<typeof import("globe.gl").default>;
@@ -25,7 +28,14 @@ const colors: Record<string, string> = {
   earthquakes: "#facc15"
 };
 
-export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, satelliteTileUrlTemplate }: Props) {
+export default function EarthGlobe({
+  events,
+  selectedId,
+  onSelect,
+  imageryMode,
+  satelliteImageUrl,
+  onImageryStatus
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [globeReady, setGlobeReady] = useState(false);
   const globe = useRef<GlobeInstance | null>(null);
@@ -47,16 +57,21 @@ export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, 
           .showAtmosphere(true)
           .atmosphereColor("#48a8ff")
           .atmosphereAltitude(0.19)
-          .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg")
+          .globeImageUrl(BLUE_MARBLE_TEXTURE_URL)
           .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
           .pointsData(events)
           .pointLat((value: object) => asEarthEvent(value).latitude)
           .pointLng((value: object) => asEarthEvent(value).longitude)
           .pointAltitude((value: object) => asEarthEvent(value).id === selectedId ? 0.16 : 0.075)
           .pointRadius((value: object) => asEarthEvent(value).id === selectedId ? 0.48 : 0.25)
-          .pointColor((value: object) => { const event = asEarthEvent(value); return event.id === selectedId ? "#fff" : (colors[event.category] ?? "#5eead4"); })
-          .pointLabel((value: object) => { const event = asEarthEvent(value); return `${escapeHtml(event.title)}<br/>${escapeHtml(event.categoryTitle)} · ${escapeHtml(event.source)}`; }
-          )
+          .pointColor((value: object) => {
+            const event = asEarthEvent(value);
+            return event.id === selectedId ? "#fff" : (colors[event.category] ?? "#5eead4");
+          })
+          .pointLabel((value: object) => {
+            const event = asEarthEvent(value);
+            return `${escapeHtml(event.title)}<br/>${escapeHtml(event.categoryTitle)} · ${escapeHtml(event.source)}`;
+          })
           .onPointClick((value: object) => callback.current(asEarthEvent(value)));
 
         instance.pointOfView({ lat: 15, lng: 5, altitude: 2.25 }, 0);
@@ -107,24 +122,64 @@ export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, 
     const instance = globe.current;
     if (!globeReady || !instance) return;
 
-    if (imageryMode === "nasa-satellite" && satelliteTileUrlTemplate) {
-      instance.globeTileEngineUrl((x, y, level) =>
-        buildNasaEarthTileUrl(satelliteTileUrlTemplate, x, y, level)
-      );
-    } else {
-      // Globe.GL accepts a falsy value to disable its tile engine; its current TypeScript declaration omits null.
-      instance.globeTileEngineUrl(null as unknown as (x: number, y: number, level: number) => string);
+    if (imageryMode !== "nasa-satellite" || !satelliteImageUrl) {
+      instance.globeImageUrl(BLUE_MARBLE_TEXTURE_URL);
+      onImageryStatus("base");
+      return;
     }
 
-    instance.globeTileEngineClearCache();
-  }, [globeReady, imageryMode, satelliteTileUrlTemplate]);
+    let cancelled = false;
+    onImageryStatus("loading");
+
+    const loadSatelliteTexture = async () => {
+      const response = await fetch(satelliteImageUrl, { cache: "force-cache" });
+      if (!response.ok) {
+        throw new Error(`Satellite texture endpoint returned HTTP ${response.status}`);
+      }
+
+      const contentType = response.headers.get("content-type") ?? "";
+      if (!contentType.toLowerCase().startsWith("image/")) {
+        throw new Error("Satellite texture endpoint did not return an image");
+      }
+
+      const blob = await response.blob();
+      if (blob.size < 10_000) {
+        throw new Error("Satellite texture response is unexpectedly small");
+      }
+
+      const bitmap = await createImageBitmap(blob);
+      bitmap.close();
+
+      if (!cancelled) {
+        // Same-origin image URL avoids browser cross-origin texture-loading failures.
+        // The Blue Marble texture remains active until this image has been validated.
+        instance.globeImageUrl(satelliteImageUrl);
+        onImageryStatus("ready");
+      }
+    };
+
+    void loadSatelliteTexture().catch((error: unknown) => {
+      if (!cancelled) {
+        console.error("NASA satellite texture unavailable; restoring Blue Marble", error);
+        instance.globeImageUrl(BLUE_MARBLE_TEXTURE_URL);
+        onImageryStatus("fallback");
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [globeReady, imageryMode, satelliteImageUrl, onImageryStatus]);
 
   useEffect(() => {
     if (globe.current) {
       globe.current
         .pointAltitude((value: object) => asEarthEvent(value).id === selectedId ? 0.16 : 0.075)
         .pointRadius((value: object) => asEarthEvent(value).id === selectedId ? 0.48 : 0.25)
-        .pointColor((value: object) => { const event = asEarthEvent(value); return event.id === selectedId ? "#fff" : (colors[event.category] ?? "#5eead4"); });
+        .pointColor((value: object) => {
+          const event = asEarthEvent(value);
+          return event.id === selectedId ? "#fff" : (colors[event.category] ?? "#5eead4");
+        });
     }
   }, [selectedId]);
 

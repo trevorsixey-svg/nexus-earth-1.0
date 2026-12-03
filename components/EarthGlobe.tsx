@@ -81,7 +81,7 @@ export default function EarthGlobe({
           })
           .pointLabel((value: object) => {
             const event = asEarthEvent(value);
-            return `${escapeHtml(event.title)}<br/>${escapeHtml(event.categoryTitle)} · ${escapeHtml(event.source)}`;
+            return \`\${escapeHtml(event.title)}<br/>\${escapeHtml(event.categoryTitle)} · \${escapeHtml(event.source)}\`;
           })
           .onPointClick((value: object) => callback.current(asEarthEvent(value)));
 
@@ -136,10 +136,17 @@ export default function EarthGlobe({
 
   useEffect(() => {
     const instance = globe.current;
-    if (!instance) return;
+
+    // Globe.GL is imported asynchronously. Wait for its ready state so a
+    // satellite-mode selection made during initialisation is not lost.
+    if (rendererStatus !== "ready" || !instance) return;
 
     if (imageryMode !== "nasa-satellite" || !satelliteImageUrl) {
       instance.globeImageUrl(BLUE_MARBLE_TEXTURE_URL);
+      if (satelliteObjectUrl.current) {
+        URL.revokeObjectURL(satelliteObjectUrl.current);
+        satelliteObjectUrl.current = null;
+      }
       imageryStatusCallback.current("base");
       return;
     }
@@ -153,11 +160,11 @@ export default function EarthGlobe({
         let detail = "";
         try {
           const body = await response.json() as { error?: string };
-          detail = body.error ? `: ${body.error}` : "";
+          detail = body.error ? \`: \${body.error}\` : "";
         } catch {
           detail = "";
         }
-        throw new Error(`Satellite texture endpoint returned HTTP ${response.status}${detail}`);
+        throw new Error(\`Satellite texture endpoint returned HTTP \${response.status}\${detail}\`);
       }
 
       const contentType = response.headers.get("content-type") ?? "";
@@ -167,7 +174,7 @@ export default function EarthGlobe({
 
       const blob = await response.blob();
       if (blob.size < 10_000) {
-        throw new Error(`Satellite texture response is too small (${blob.size} bytes)`);
+        throw new Error(\`Satellite texture response is too small (\${blob.size} bytes)\`);
       }
 
       const bitmap = await createImageBitmap(blob);
@@ -201,7 +208,7 @@ export default function EarthGlobe({
     return () => {
       cancelled = true;
     };
-  }, [imageryMode, satelliteImageUrl]);
+  }, [imageryMode, satelliteImageUrl, rendererStatus]);
 
   useEffect(() => {
     if (globe.current) {
@@ -235,7 +242,7 @@ function escapeHtml(value: string): string {
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
-    '"': "&quot;",
+    "\"": "&quot;",
     "'": "&#39;"
   };
   return value.replace(/[&<>"']/g, char => entities[char] ?? char);

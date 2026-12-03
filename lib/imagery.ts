@@ -6,7 +6,8 @@ export const BLUE_MARBLE_TEXTURE_URL =
 export function buildNasaWmsLayerUrl(
   layer: string,
   format: "image/jpeg" | "image/png",
-  transparent: boolean
+  transparent: boolean,
+  time?: string
 ): string {
   const params = new URLSearchParams({
     SERVICE: "WMS",
@@ -21,16 +22,18 @@ export function buildNasaWmsLayerUrl(
     FORMAT: format,
     TRANSPARENT: String(transparent)
   });
-  // NASA GIBS returns each layer's published default date when TIME is omitted.
-  return `https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?${params.toString()}`;
+
+  if (time) params.set("TIME", time);
+
+  return "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?" + params.toString();
 }
 
 export function buildNasaBaseTextureUrl(): string {
   return buildNasaWmsLayerUrl(NASA_GIBS_BASE_LAYER, "image/jpeg", false);
 }
 
-export function buildNasaSatelliteOverlayUrl(): string {
-  return buildNasaWmsLayerUrl(NASA_GIBS_SATELLITE_LAYER, "image/png", true);
+export function buildNasaSatelliteOverlayUrl(date: string): string {
+  return buildNasaWmsLayerUrl(NASA_GIBS_SATELLITE_LAYER, "image/png", true, date);
 }
 
 export function buildNasaEarthTextureUrl(): string {

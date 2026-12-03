@@ -10,7 +10,7 @@ export default function EarthGlobe({events,selectedId,onSelect}:Props){
     let instance:any; let observer:ResizeObserver|undefined; let disposed=false;
     import("globe.gl").then(({default:Globe})=>{
       if(disposed||!host.current)return;
-      instance=Globe({animateIn:true,backgroundColor:"rgba(0,0,0,0)",showAtmosphere:true,atmosphereColor:"#48a8ff",atmosphereAltitude:.19,
+      instance=new Globe(host.current,{animateIn:true,backgroundColor:"rgba(0,0,0,0)",showAtmosphere:true,atmosphereColor:"#48a8ff",atmosphereAltitude:.19,
         globeImageUrl:"https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg",
         bumpImageUrl:"https://unpkg.com/three-globe/example/img/earth-topology.png",
         pointsData:events,pointLat:(d:any)=>d.latitude,pointLng:(d:any)=>d.longitude,
@@ -18,7 +18,7 @@ export default function EarthGlobe({events,selectedId,onSelect}:Props){
         pointColor:(d:any)=>d.id===selectedId?"#fff":(colors[d.category]??"#5eead4"),
         pointLabel:(d:any)=>`${escapeHtml(String(d.title))}<br/>${escapeHtml(String(d.categoryTitle))} · ${escapeHtml(String(d.source))}`,
         onPointClick:(d:EarthEvent)=>callback.current(d)
-      })(host.current);
+      });
       instance.pointOfView({lat:15,lng:5,altitude:2.25},0);
       instance.controls().autoRotate=true;instance.controls().autoRotateSpeed=.22;instance.controls().enableDamping=true;
       globe.current=instance;

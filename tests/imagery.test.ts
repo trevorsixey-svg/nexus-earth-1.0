@@ -30,7 +30,7 @@ describe("NASA GIBS equirectangular globe texture",()=>{
 
   it("uses NASA's latest available time dimension",()=>{
     const url=new URL(buildNasaWmsRequestUrl());
-    expect(url.searchParams.get("TIME")).toBe("default");
+    expect(url.searchParams.has("TIME")).toBe(false);
   });
 
   it("retains the Blue Marble texture as the client-side fallback",()=>{

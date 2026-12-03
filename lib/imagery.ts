@@ -1,16 +1,16 @@
 export const NASA_GIBS_BASE_LAYER = "BlueMarble_ShadedRelief_Bathymetry";
 export const NASA_GIBS_SATELLITE_LAYER = "MODIS_Terra_CorrectedReflectance_TrueColor";
+export const NASA_GIBS_NO_DATA_MASK_LAYER = "MODIS_Terra_Data_No_Data";
 export const BLUE_MARBLE_TEXTURE_URL =
   "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg";
 
-export function isNoDataPixel(
+export function isValidModisObservationPixel(
   red: number,
   green: number,
-  blue: number,
-  alpha: number
+  blue: number
 ): boolean {
-  // GIBS may encode missing MODIS swaths as opaque black instead of alpha=0.
-  return alpha <= 16 || (red <= 12 && green <= 12 && blue <= 12);
+  // NASA's MODIS no-data mask uses RGB 0,0,0 for pixels with valid data.
+  return red === 0 && green === 0 && blue === 0;
 }
 
 export function buildNasaWmsLayerUrl(
@@ -44,6 +44,10 @@ export function buildNasaBaseTextureUrl(): string {
 
 export function buildNasaSatelliteOverlayUrl(date: string): string {
   return buildNasaWmsLayerUrl(NASA_GIBS_SATELLITE_LAYER, "image/png", true, date);
+}
+
+export function buildNasaNoDataMaskUrl(date: string): string {
+  return buildNasaWmsLayerUrl(NASA_GIBS_NO_DATA_MASK_LAYER, "image/png", true, date);
 }
 
 export function buildNasaEarthTextureUrl(): string {

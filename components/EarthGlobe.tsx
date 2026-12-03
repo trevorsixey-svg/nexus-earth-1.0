@@ -2,13 +2,14 @@
 
 import { useEffect, useRef } from "react";
 import type { EarthEvent } from "@/lib/types";
+import { buildNasaEarthTileUrl } from "@/lib/imagery";
 
 type Props = {
   events: EarthEvent[];
   selectedId: string | null;
   onSelect: (event: EarthEvent) => void;
   imageryMode: "blue-marble" | "nasa-satellite";
-  satelliteImageUrl: string | null;
+  satelliteTileUrlTemplate: string | null;
 };
 
 type GlobeInstance = InstanceType<typeof import("globe.gl").default>;
@@ -24,7 +25,7 @@ const colors: Record<string, string> = {
   earthquakes: "#facc15"
 };
 
-export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, satelliteImageUrl }: Props) {
+export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, satelliteTileUrlTemplate }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const globe = useRef<GlobeInstance | null>(null);
   const callback = useRef(onSelect);
@@ -45,7 +46,7 @@ export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, 
           .showAtmosphere(true)
           .atmosphereColor("#48a8ff")
           .atmosphereAltitude(0.19)
-          .globeImageUrl(imageryMode === "nasa-satellite" && satelliteImageUrl ? satelliteImageUrl : "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg")
+          .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg")
           .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
           .pointsData(events)
           .pointLat((value: object) => asEarthEvent(value).latitude)
@@ -100,13 +101,19 @@ export default function EarthGlobe({ events, selectedId, onSelect, imageryMode, 
   }, [events]);
 
   useEffect(() => {
-    if (globe.current) {
-      const texture = imageryMode === "nasa-satellite" && satelliteImageUrl
-        ? satelliteImageUrl
-        : "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg";
-      globe.current.globeImageUrl(texture);
+    const instance = globe.current;
+    if (!instance) return;
+
+    if (imageryMode === "nasa-satellite" && satelliteTileUrlTemplate) {
+      instance.globeTileEngineUrl((x, y, level) =>
+        buildNasaEarthTileUrl(satelliteTileUrlTemplate, x, y, level)
+      );
+    } else {
+      instance.globeTileEngineUrl(null);
     }
-  }, [imageryMode, satelliteImageUrl]);
+
+    instance.globeTileEngineClearCache();
+  }, [imageryMode, satelliteTileUrlTemplate]);
 
   useEffect(() => {
     if (globe.current) {

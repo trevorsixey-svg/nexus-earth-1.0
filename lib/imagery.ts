@@ -50,6 +50,12 @@ export function buildNasaNoDataMaskUrl(date: string): string {
   return buildNasaWmsLayerUrl(NASA_GIBS_NO_DATA_MASK_LAYER, "image/png", true, date);
 }
 
+export function buildNasaOpaqueNoDataMaskUrl(date: string): string {
+  // Keep black valid-data RGB values opaque so the image processor can read
+  // NASA's documented 0,0,0 valid-observation mask without alpha erasing it.
+  return buildNasaWmsLayerUrl(NASA_GIBS_NO_DATA_MASK_LAYER, "image/png", false, date);
+}
+
 export function buildNasaEarthTextureUrl(): string {
   return "/api/imagery/texture";
 }

@@ -26,7 +26,7 @@ export type EventsPayload = {
 export type ImageryPayload = {
   source: "NASA GIBS";
   date: string;
-  tileUrlTemplate: string;
+  imageUrl: string;
   worldviewUrl: string;
   layer: string;
   notice: string;

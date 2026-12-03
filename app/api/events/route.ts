@@ -6,8 +6,8 @@ export const revalidate = 900;
 
 export async function GET() {
   try {
-    const response = await fetch("https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=100", {
-      next:{revalidate:900}, signal:AbortSignal.timeout(7000),
+    const response = await fetch("https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=40&days=90", {
+      next:{revalidate:900}, signal:AbortSignal.timeout(9000),
       headers:{accept:"application/json"}
     });
     if (!response.ok) throw new Error(`NASA EONET returned HTTP ${response.status}`);
@@ -22,7 +22,7 @@ export async function GET() {
     const reason = error instanceof Error ? error.message : "Unknown provider error";
     return NextResponse.json({
       events:DEMO_EVENTS,source:"DEMO DATA",fetchedAt:new Date().toISOString(),
-      notice:`NASA EONET is temporarily unavailable (${reason}). Illustrative records are shown; they are not current observations.`
+      notice:`NASA EONET live feed is temporarily unavailable (${reason}). Illustrative records are shown; they are not current observations.`
     }, {headers:{"Cache-Control":"public, s-maxage=120, stale-while-revalidate=300"}});
   }
 }

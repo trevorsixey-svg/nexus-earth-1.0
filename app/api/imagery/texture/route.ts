@@ -141,7 +141,10 @@ export async function GET() {
     const overlayDates = recentProcessedDates();
     const basePromise = fetchNasaImage(buildNasaBaseTextureUrl(), "NASA Blue Marble");
 
-    // Request the no-data mask as an opaque PNG. NASA documents RGB 0,0,0\n    // as valid observations; TRANSPARENT=true would erase those black RGB\n    // values into alpha=0 before our pixel classifier can inspect them.\n    const datePromises = overlayDates.map(async date => {
+    // Request the no-data mask as an opaque PNG. NASA documents RGB 0,0,0
+    // as valid observations; TRANSPARENT=true would erase those black RGB
+    // values into alpha=0 before our pixel classifier can inspect them.
+    const datePromises = overlayDates.map(async date => {
       const [overlay, mask] = await Promise.allSettled([
         fetchNasaImage(buildNasaSatelliteOverlayUrl(date), "NASA MODIS Terra " + date),
         fetchNasaImage(buildNasaOpaqueNoDataMaskUrl(date), "NASA MODIS Terra no-data mask " + date)

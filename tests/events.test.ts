@@ -8,4 +8,24 @@ describe("NEXUS EARTH event utilities",()=>{
   expect(event?.longitude).toBe(-121);expect(event?.latitude).toBe(40);expect(event?.source).toBe("NASA EONET");
  });
  it("rejects invalid or missing coordinates",()=>{expect(normaliseEonetEvent({id:"E2",geometry:[]})).toBeNull();expect(normaliseEonetEvent({id:"E3",geometry:[{coordinates:[500,120]}]})).toBeNull()});
+
+ it("rejects non-HTTP event source links",()=>{
+  const event=normaliseEonetEvent({
+   id:"E4",title:"Unsafe link",categories:[{id:"wildfires",title:"Wildfires"}],
+   sources:[{url:"javascript:alert(1)"}],
+   geometry:[{type:"Point",date:"2026-01-02T00:00:00Z",coordinates:[-121,40]}]
+  });
+  expect(event?.url).toBeUndefined();
+ });
+
+ it("rejects unsafe USGS links and out-of-range timestamps",()=>{
+  const event=normaliseUsgsFeature({
+   id:"usgs-unsafe",
+   properties:{title:"Test earthquake",time:Number.MAX_VALUE,mag:3.2,url:"javascript:alert(1)"},
+   geometry:{type:"Point",coordinates:[-121,40,1]}
+  });
+  expect(event?.date).toBe("");
+  expect(event?.url).toBeUndefined();
+ });
+
 });

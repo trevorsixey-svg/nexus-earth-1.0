@@ -20,7 +20,9 @@ function safeExternalUrl(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 2_048) return undefined;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : undefined;
+    return url.protocol === "https:" && !url.username && !url.password
+      ? url.toString()
+      : undefined;
   } catch {
     return undefined;
   }
@@ -43,7 +45,9 @@ export function filterEvents(events: EarthEvent[], category: string): EarthEvent
   return category === "all" ? events : events.filter(e => e.category === category);
 }
 
-function representativeCoordinate(geometry: Record<string, unknown>): [number, number] | null {
+function representativeCoordinate(value: unknown): [number, number] | null {
+  if (!value || typeof value !== "object") return null;
+  const geometry = value as Record<string, unknown>;
   const type = String(geometry.type ?? "");
   const coordinates = geometry.coordinates;
   if (!Array.isArray(coordinates)) return null;
@@ -118,9 +122,10 @@ export function normaliseUsgsFeature(raw: unknown): EarthEvent | null {
     ? feature.geometry as Record<string, unknown>
     : {};
   const coordinates = Array.isArray(geometry.coordinates) ? geometry.coordinates : [];
-  const longitude = Number(coordinates[0]);
-  const latitude = Number(coordinates[1]);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+  const longitude = coordinates[0];
+  const latitude = coordinates[1];
+  if (typeof latitude !== "number" || typeof longitude !== "number" ||
+      !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
       Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
   const timestamp = Number(properties.time);
   const validTimestamp = Number.isFinite(timestamp) && Math.abs(timestamp) <= 8.64e15;

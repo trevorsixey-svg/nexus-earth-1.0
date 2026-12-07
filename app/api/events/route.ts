@@ -8,6 +8,10 @@ const MAX_PROVIDER_RESPONSE_BYTES = 10 * 1024 * 1024;
 const MAX_MAPPABLE_EVENTS = 500;
 
 async function readJsonLimited<T>(response: Response, label: string): Promise<T> {
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+  if (!contentType.includes("json")) {
+    throw new Error(label + " returned an unsupported content type");
+  }
   const contentLength = Number(response.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > MAX_PROVIDER_RESPONSE_BYTES) {
     throw new Error(label + " response exceeded the 10 MB limit");

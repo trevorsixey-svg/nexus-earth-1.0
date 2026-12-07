@@ -8,6 +8,37 @@ export const DEMO_EVENTS: EarthEvent[] = [
   {id:"demo-ice-1",title:"Illustrative sea ice monitoring — Arctic Ocean",category:"seaLakeIce",categoryTitle:"Sea & ice",status:"demo",date:"2026-11-22",latitude:82,longitude:25,source:"DEMO DATA"}
 ];
 
+const MAX_GEOMETRY_POINTS = 5_000;
+
+function safeText(value: unknown, fallback: string, maxLength: number): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, maxLength) : fallback;
+}
+
+function safeExternalUrl(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 2_048) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function safeIsoDate(value: unknown): string {
+  if (typeof value !== "string" || value.length > 80) return "";
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && Math.abs(timestamp) <= 8.64e15
+    ? new Date(timestamp).toISOString()
+    : "";
+}
+
+function safeCategoryId(value: unknown): string {
+  const category = safeText(value, "other", 40);
+  return /^[A-Za-z0-9_-]+$/.test(category) ? category : "other";
+}
+
 export function filterEvents(events: EarthEvent[], category: string): EarthEvent[] {
   return category === "all" ? events : events.filter(e => e.category === category);
 }
@@ -17,13 +48,15 @@ function representativeCoordinate(geometry: Record<string, unknown>): [number, n
   const coordinates = geometry.coordinates;
   if (!Array.isArray(coordinates)) return null;
   const points: unknown[] = [];
-  const collect = (value: unknown): void => {
-    if (!Array.isArray(value)) return;
+  const collect = (value: unknown, depth = 0): void => {
+    if (!Array.isArray(value) || depth > 8 || points.length >= MAX_GEOMETRY_POINTS) return;
     if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
       points.push(value);
       return;
     }
-    value.forEach(collect);
+    for (const child of value.slice(0, MAX_GEOMETRY_POINTS - points.length)) {
+      collect(child, depth + 1);
+    }
   };
   if (type === "Point") points.push(coordinates);
   else collect(coordinates);
@@ -55,21 +88,22 @@ export function normaliseEonetEvent(raw: unknown): EarthEvent | null {
   const categories = Array.isArray(item.categories) ? item.categories as Record<string, unknown>[] : [];
   const sources = Array.isArray(item.sources) ? item.sources as Record<string, unknown>[] : [];
   const category = categories[0] ?? {};
-  const url = typeof sources[0]?.url === "string" ? String(sources[0].url) : undefined;
   return {
-    id: String(item.id ?? "unknown"),
-    title: String(item.title ?? "Untitled Earth event"),
-    category: String(category.id ?? "other"),
-    categoryTitle: String(category.title ?? "Other"),
+    id: safeText(item.id, "unknown", 120),
+    title: safeText(item.title, "Untitled Earth event", 240),
+    category: safeCategoryId(category.id),
+    categoryTitle: safeText(category.title, "Other", 80),
     status: item.closed ? "closed" : "open",
-    date: String(latest.date ?? ""),
+    date: safeIsoDate(latest.date),
     longitude: coordinate[0],
     latitude: coordinate[1],
     source: "NASA EONET",
-    url,
-    description: typeof item.description === "string" ? item.description : undefined,
-    magnitude: typeof item.magnitudeValue === "number" ? item.magnitudeValue : undefined,
-    magnitudeUnit: typeof item.magnitudeUnit === "string" ? item.magnitudeUnit : undefined
+    url: safeExternalUrl(sources[0]?.url),
+    description: typeof item.description === "string" ? item.description.slice(0, 1_000) : undefined,
+    magnitude: typeof item.magnitudeValue === "number" && Number.isFinite(item.magnitudeValue)
+      ? item.magnitudeValue
+      : undefined,
+    magnitudeUnit: typeof item.magnitudeUnit === "string" ? safeText(item.magnitudeUnit, "", 40) : undefined
   };
 }
 
@@ -89,19 +123,22 @@ export function normaliseUsgsFeature(raw: unknown): EarthEvent | null {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
       Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
   const timestamp = Number(properties.time);
+  const validTimestamp = Number.isFinite(timestamp) && Math.abs(timestamp) <= 8.64e15;
   return {
-    id: String(feature.id ?? properties.code ?? "usgs-unknown"),
-    title: String(properties.title ?? "Earthquake event"),
+    id: safeText(feature.id ?? properties.code, "usgs-unknown", 120),
+    title: safeText(properties.title, "Earthquake event", 240),
     category: "earthquakes",
     categoryTitle: "Earthquakes",
     status: "open",
-    date: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : "",
+    date: validTimestamp ? new Date(timestamp).toISOString() : "",
     latitude,
     longitude,
     source: "USGS",
-    url: typeof properties.url === "string" ? properties.url : undefined,
-    description: typeof properties.place === "string" ? properties.place : undefined,
-    magnitude: typeof properties.mag === "number" ? properties.mag : undefined,
+    url: safeExternalUrl(properties.url),
+    description: typeof properties.place === "string" ? properties.place.slice(0, 240) : undefined,
+    magnitude: typeof properties.mag === "number" && Number.isFinite(properties.mag)
+      ? properties.mag
+      : undefined,
     magnitudeUnit: "magnitude"
   };
 }

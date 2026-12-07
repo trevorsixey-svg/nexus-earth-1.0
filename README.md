@@ -25,7 +25,7 @@ NEXUS EARTH is an interactive planetary intelligence research preview. It combin
 
 ## Run locally
 
-Requirements: Node.js 20 or newer.
+Requirements: Node.js 22 or newer.
 
 ```bash
 npm install
@@ -37,6 +37,7 @@ Open http://localhost:3000.
 Run quality checks:
 
 ```bash
+npm audit --audit-level=high
 npm run typecheck
 npm run lint
 npm test
@@ -67,6 +68,14 @@ The endpoint checks recent processed dates, keeps the first date with usable cov
 - If NASA EONET is unavailable, the app serves records explicitly marked `DEMO DATA`; they are illustrative and must not be mistaken for current observations.
 - The globe's Blue Marble texture is a public example visualization asset, not a live satellite image or real-time imagery.
 - This project is a research and exploration interface, not an emergency alert, disaster prediction or operational response system.
+
+
+
+## Engineering and security checks
+
+The pull-request workflow runs a high-severity npm audit, TypeScript, ESLint, Vitest and a production build. The application uses a patched Next.js/React release line and applies baseline browser security headers.
+
+The event feed treats NASA and USGS responses as untrusted input: records are bounded, source links are restricted to HTTP(S), dates and coordinates are validated, and upstream JSON responses have a size limit. NASA imagery downloads are streamed with a strict byte limit and decoded with a pixel limit before Sharp processing.
 
 ## Roadmap
 

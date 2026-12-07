@@ -4,6 +4,49 @@ import type { EarthEvent } from "@/lib/types";
 
 export const revalidate = 900;
 
+const MAX_PROVIDER_RESPONSE_BYTES = 10 * 1024 * 1024;
+const MAX_MAPPABLE_EVENTS = 500;
+
+async function readJsonLimited<T>(response: Response, label: string): Promise<T> {
+  const contentLength = Number(response.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_PROVIDER_RESPONSE_BYTES) {
+    throw new Error(label + " response exceeded the 10 MB limit");
+  }
+
+  if (!response.body) throw new Error(label + " response body was empty");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_PROVIDER_RESPONSE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error(label + " response exceeded the 10 MB limit");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as T;
+  } catch {
+    throw new Error(label + " returned invalid JSON");
+  }
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const requestedDays = Number(url.searchParams.get("days") ?? "90");
@@ -14,8 +57,9 @@ export async function GET(request: Request) {
     { next: { revalidate: 900 }, signal: AbortSignal.timeout(6500), headers: { accept: "application/json" } }
   ).then(async response => {
     if (!response.ok) throw new Error(`NASA EONET returned HTTP ${response.status}`);
-    const payload = await response.json() as { events?: unknown[] };
-    const events = (payload.events ?? []).map(normaliseEonetEvent)
+    const payload = await readJsonLimited<{ events?: unknown[] }>(response, "NASA EONET");
+    const records = Array.isArray(payload.events) ? payload.events.slice(0, MAX_MAPPABLE_EVENTS) : [];
+    const events = records.map(normaliseEonetEvent)
       .filter((event): event is EarthEvent => event !== null);
     if (!events.length) throw new Error("NASA EONET returned no mappable event coordinates");
     return events;
@@ -26,8 +70,9 @@ export async function GET(request: Request) {
     { next: { revalidate: 900 }, signal: AbortSignal.timeout(6500), headers: { accept: "application/geo+json, application/json" } }
   ).then(async response => {
     if (!response.ok) throw new Error(`USGS returned HTTP ${response.status}`);
-    const payload = await response.json() as { features?: unknown[] };
-    const events = (payload.features ?? []).map(normaliseUsgsFeature)
+    const payload = await readJsonLimited<{ features?: unknown[] }>(response, "USGS");
+    const records = Array.isArray(payload.features) ? payload.features.slice(0, MAX_MAPPABLE_EVENTS) : [];
+    const events = records.map(normaliseUsgsFeature)
       .filter((event): event is EarthEvent => event !== null);
     if (!events.length) throw new Error("USGS returned no mappable earthquake records");
     return events;
